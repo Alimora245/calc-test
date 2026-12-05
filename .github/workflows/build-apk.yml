@@ -1,0 +1,42 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      # The repo has no android/ folder yet: generate one from the Flutter
+      # template without touching the existing lib/ and test/ sources.
+      - name: Generate Android project if missing
+        run: |
+          if [ ! -d android ]; then
+            flutter create --platforms=android --project-name calc_test --org com.example "$RUNNER_TEMP/gen"
+            cp -r "$RUNNER_TEMP/gen/android" .
+          fi
+
+      - run: flutter pub get
+
+      - run: flutter test
+
+      - run: flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calc_test-apk-${{ github.sha }}
+          path: build/app/outputs/flutter-apk/app-release.apk
