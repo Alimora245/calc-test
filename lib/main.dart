@@ -1,6 +1,13 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
-import 'calculator.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+
+import 'alarm.dart';
+import 'screens/alarm_screen.dart';
+import 'screens/calculator_screen.dart';
+import 'screens/clock_screen.dart';
+import 'screens/ring_screen.dart';
 
 void main() => runApp(const CalculatorApp());
 
@@ -10,199 +17,110 @@ class CalculatorApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Calculator',
+      title: 'الساعة والحاسبة',
       debugShowCheckedModeBanner: false,
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar'), Locale('en')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: Colors.orange,
           brightness: Brightness.dark,
         ),
+        scaffoldBackgroundColor: Colors.black,
         useMaterial3: true,
       ),
-      home: const CalculatorScreen(),
+      home: const HomeScreen(),
     );
   }
 }
 
-class CalculatorScreen extends StatefulWidget {
-  const CalculatorScreen({super.key});
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
 
   @override
-  State<CalculatorScreen> createState() => _CalculatorScreenState();
+  State<HomeScreen> createState() => _HomeScreenState();
 }
 
-enum _Kind { digit, operator, function }
+class _HomeScreenState extends State<HomeScreen> {
+  final _alarms = AlarmController();
+  late final Timer _checker;
+  int _tab = 1;
+  bool _ringing = false;
+  final List<Alarm> _queue = [];
 
-class _Key {
-  const _Key(this.label, this.kind, {this.flex = 1});
-  final String label;
-  final _Kind kind;
-  final int flex;
-}
-
-class _CalculatorScreenState extends State<CalculatorScreen> {
-  final _calc = Calculator();
-
-  static const _rows = [
-    [
-      _Key('C', _Kind.function),
-      _Key('±', _Kind.function),
-      _Key('%', _Kind.function),
-      _Key('÷', _Kind.operator),
-    ],
-    [
-      _Key('7', _Kind.digit),
-      _Key('8', _Kind.digit),
-      _Key('9', _Kind.digit),
-      _Key('×', _Kind.operator),
-    ],
-    [
-      _Key('4', _Kind.digit),
-      _Key('5', _Kind.digit),
-      _Key('6', _Kind.digit),
-      _Key('−', _Kind.operator),
-    ],
-    [
-      _Key('1', _Kind.digit),
-      _Key('2', _Kind.digit),
-      _Key('3', _Kind.digit),
-      _Key('+', _Kind.operator),
-    ],
-    [
-      _Key('0', _Kind.digit, flex: 2),
-      _Key('.', _Kind.digit),
-      _Key('=', _Kind.operator),
-    ],
-  ];
-
-  void _onPressed(String label) {
-    setState(() {
-      switch (label) {
-        case 'C':
-          _calc.clear();
-        case '±':
-          _calc.toggleSign();
-        case '%':
-          _calc.percent();
-        case '.':
-          _calc.inputDecimal();
-        case '=':
-          _calc.equals();
-        case '+' || '−' || '×' || '÷':
-          _calc.setOperator(label);
-        default:
-          _calc.inputDigit(label);
-      }
+  @override
+  void initState() {
+    super.initState();
+    _alarms.load();
+    // Check once a second whether an alarm is due, whatever tab is open.
+    _checker = Timer.periodic(const Duration(seconds: 1), (_) {
+      _queue.addAll(_alarms.due(DateTime.now()));
+      _ringNext();
     });
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            children: [
-              Expanded(
-                child: GestureDetector(
-                  // Swipe left/right on the display to delete the last digit.
-                  onHorizontalDragEnd: (_) => setState(_calc.backspace),
-                  child: Container(
-                    alignment: Alignment.bottomRight,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          _calc.expression,
-                          style: TextStyle(
-                            fontSize: 24,
-                            color: Colors.white54,
-                          ),
-                        ),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            _calc.display,
-                            key: const Key('display'),
-                            maxLines: 1,
-                            style: const TextStyle(
-                              fontSize: 72,
-                              fontWeight: FontWeight.w300,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              for (final row in _rows)
-                Row(
-                  children: [
-                    for (final key in row)
-                      Expanded(
-                        flex: key.flex,
-                        child: Padding(
-                          padding: const EdgeInsets.all(6),
-                          child: _CalcButton(
-                            label: key.label,
-                            color: switch (key.kind) {
-                              _Kind.digit => const Color(0xFF333333),
-                              _Kind.operator => scheme.primary,
-                              _Kind.function => const Color(0xFFA5A5A5),
-                            },
-                            textColor: switch (key.kind) {
-                              _Kind.digit => Colors.white,
-                              _Kind.operator => scheme.onPrimary,
-                              _Kind.function => Colors.black,
-                            },
-                            onPressed: () => _onPressed(key.label),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-            ],
-          ),
-        ),
+  Future<void> _ringNext() async {
+    if (_ringing || _queue.isEmpty || !mounted) return;
+    _ringing = true;
+    final alarm = _queue.removeAt(0);
+    await Navigator.of(context).push(MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => RingScreen(
+        alarm: alarm,
+        onSnooze: () {
+          final t = DateTime.now().add(const Duration(minutes: 5));
+          final label = alarm.label.isEmpty ? 'غفوة' : '${alarm.label} (غفوة)';
+          _alarms.add(t.hour, t.minute, label: label);
+        },
       ),
-    );
+    ));
+    _ringing = false;
+    _ringNext();
   }
-}
 
-class _CalcButton extends StatelessWidget {
-  const _CalcButton({
-    required this.label,
-    required this.color,
-    required this.textColor,
-    required this.onPressed,
-  });
-
-  final String label;
-  final Color color;
-  final Color textColor;
-  final VoidCallback onPressed;
+  @override
+  void dispose() {
+    _checker.cancel();
+    _alarms.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 72,
-      child: ElevatedButton(
-        onPressed: onPressed,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: color,
-          foregroundColor: textColor,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(36)),
-          padding: EdgeInsets.zero,
-        ),
-        child: Text(label, style: const TextStyle(fontSize: 30)),
+    return Scaffold(
+      body: IndexedStack(
+        index: _tab,
+        children: [
+          const CalculatorScreen(),
+          const ClockScreen(),
+          AlarmScreen(controller: _alarms),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.calculate_outlined),
+            selectedIcon: Icon(Icons.calculate),
+            label: 'الحاسبة',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.access_time),
+            selectedIcon: Icon(Icons.access_time_filled),
+            label: 'الساعة',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.alarm_outlined),
+            selectedIcon: Icon(Icons.alarm),
+            label: 'المنبه',
+          ),
+        ],
       ),
     );
   }
