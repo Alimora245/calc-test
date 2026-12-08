@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
   workflow_dispatch:
 
 jobs:
@@ -44,7 +44,6 @@ jobs:
 
   publish:
     needs: build
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # FIREBASE_SERVICE_ACCOUNT is stored as a secret of the "main" environment.
     environment: main
@@ -68,7 +67,7 @@ jobs:
           RELEASE_NOTES: ${{ github.event.head_commit.message || format('Build {0} from {1}', github.run_number, github.sha) }}
         run: |
           set -euo pipefail
-          RELEASE_NOTES=$(head -n 1 <<<"$RELEASE_NOTES")
+          RELEASE_NOTES="[$GITHUB_REF_NAME] $(head -n 1 <<<"$RELEASE_NOTES")"
           if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
             echo "::error::The FIREBASE_SERVICE_ACCOUNT secret is empty or missing in the 'main' environment."
             exit 1

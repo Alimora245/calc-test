@@ -26,11 +26,11 @@ flutter test
 
 ## APK
 
-Every push to `main` builds a release APK in GitHub Actions (`.github/workflows/build-apk.yml`); download it from the run's **Artifacts**.
+Every push to any branch builds a release APK in GitHub Actions (`.github/workflows/build-apk.yml`); download it from the run's **Artifacts**.
 
 ## Firebase App Distribution
 
-Each push to `main` also uploads the APK to Firebase App Distribution. Setup:
+Each push to any branch also uploads the APK to Firebase App Distribution. Setup:
 
 - Secret `FIREBASE_SERVICE_ACCOUNT` in the `main` environment: the service account JSON key (role *Firebase App Distribution Admin*).
 - An Android app registered in that Firebase project with package `com.example.calc_test`.
