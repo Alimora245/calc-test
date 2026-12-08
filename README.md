@@ -32,7 +32,7 @@ Every push to `main` builds a release APK in GitHub Actions (`.github/workflows/
 
 Each push to `main` also uploads the APK to Firebase App Distribution. Setup:
 
-- Secret `FIREBASE_SERVICE_ACCOUNT`: the service account JSON key (role *Firebase App Distribution Admin*).
+- Secret `FIREBASE_SERVICE_ACCOUNT` in the `main` environment: the service account JSON key (role *Firebase App Distribution Admin*).
 - An Android app registered in that Firebase project with package `com.example.calc_test`.
 - Optional repo variables: `FIREBASE_APP_ID` (skips the lookup by package name),
   `FIREBASE_TESTER_GROUPS` (e.g. `testers`) and `FIREBASE_TESTERS` (comma-separated emails).

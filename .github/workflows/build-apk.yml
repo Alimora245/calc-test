@@ -42,8 +42,19 @@ jobs:
           name: calc_test-apk-${{ github.sha }}
           path: build/app/outputs/flutter-apk/app-release.apk
 
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # FIREBASE_SERVICE_ACCOUNT is stored as a secret of the "main" environment.
+    environment: main
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: calc_test-apk-${{ github.sha }}
+          path: apk
+
       - name: Publish to Firebase App Distribution
-        if: github.ref == 'refs/heads/main'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           # Optional repo variables (Settings → Secrets and variables → Actions → Variables):
@@ -57,8 +68,9 @@ jobs:
           RELEASE_NOTES: ${{ github.event.head_commit.message || format('Build {0} from {1}', github.run_number, github.sha) }}
         run: |
           set -euo pipefail
+          RELEASE_NOTES=$(head -n 1 <<<"$RELEASE_NOTES")
           if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
-            echo "::error::The FIREBASE_SERVICE_ACCOUNT secret is empty or missing."
+            echo "::error::The FIREBASE_SERVICE_ACCOUNT secret is empty or missing in the 'main' environment."
             exit 1
           fi
           creds="$RUNNER_TEMP/firebase-service-account.json"
@@ -84,6 +96,5 @@ jobs:
           args=(--app "$app_id" --release-notes "$RELEASE_NOTES")
           if [ -n "$TESTER_GROUPS" ]; then args+=(--groups "$TESTER_GROUPS"); fi
           if [ -n "$TESTERS" ]; then args+=(--testers "$TESTERS"); fi
-          firebase appdistribution:distribute \
-            build/app/outputs/flutter-apk/app-release.apk "${args[@]}"
+          firebase appdistribution:distribute apk/app-release.apk "${args[@]}"
           rm -f "$creds"
